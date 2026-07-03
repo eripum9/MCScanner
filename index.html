@@ -229,7 +229,7 @@
     <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
       <input list="versions" id="version" placeholder="Version" class="p-2.5">
       <datalist id="versions">
-        <option value="1.21.11"><option value="1.20.1"><option value="1.16.5"><option value="1.16.1"><option value="1.12.2"><option value="1.8.9"><option value="1.8">
+        <option value="26.2"><option value="1.21.11"><option value="1.20.1"><option value="1.16.5"><option value="1.16.1"><option value="1.12.2"><option value="1.8.9"><option value="1.8">
       </datalist>
       <input list="countries" id="country" placeholder="Country" class="p-2.5">
       <datalist id="countries">
@@ -373,7 +373,7 @@ async function fetchServers() {
   currentPage = page;
   const skip = limit * (page - 1);
 
-  let url = `https://api.cornbread2100.com/v1/servers?limit=${limit}&skip=${skip}&sort=lastSeen&descending=true`;
+  let url = `https://api.cornbread2100.com/v2/servers?limit=${limit}&skip=${skip}&sort=lastSeen&descending=true`;
 
   if (version) url += `&version=${encodeURIComponent(version)}`;
   if (country) url += `&country=${encodeURIComponent(countryCode)}`;
@@ -484,10 +484,11 @@ async function showDetails(server) {
     </div>`;
 
   try {
-    const url = `https://api.cornbread2100.com/v1/playerHistory?ip=${server.ip}&port=${server.port}`;
+    const url = `https://api.cornbread2100.com/v2/servers?limit=1&skip=0&includePlayers=true&ip=${server.ip}&port=${server.port}`;
     const res = await fetch(url);
     const data = await res.json();
-    const players = data.data || [];
+    const serverWithPlayers = (data.data || [])[0] || {};
+    const players = serverWithPlayers.playerHistory || [];
 	
 	let current = parseInt(document.getElementById('creditBox').innerText.replace(/\D/g, '')) || 0;
 	const target = data.credits;
@@ -599,7 +600,7 @@ function prevPage() {
 }
 
 function feelingLucky() {
-  const versions = ['1.8.9','1.12.2','1.16.1','1.16.5','1.20.1','1.21.1'];
+  const versions = ['1.8.9','1.12.2','1.16.1','1.16.5','1.20.1','1.21.1','26.2'];
   document.getElementById('version').value = versions[Math.floor(Math.random()*versions.length)];
   
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];

@@ -284,7 +284,7 @@ public class ScannerScreen extends Screen {
                 int idx = relY / ROW_HEIGHT;
                 if (idx >= 0 && idx < servers.size()) {
                     if (minecraft != null) {
-                        minecraft.setScreen(new ServerDetailScreen(this, servers.get(idx)));
+                        minecraft.setScreenAndShow(new ServerDetailScreen(this, servers.get(idx)));
                     }
                     return true;
                 }
@@ -353,7 +353,7 @@ public class ScannerScreen extends Screen {
 
     private void doShuffle() {
         Random r = new Random();
-        String[] versions = {"1.8.9", "1.12.2", "1.16.5", "1.20.1", "26", "26.1", "26.1.1", "26.1.2"};
+        String[] versions = {"1.8.9", "1.12.2", "1.16.5", "1.20.1", "26", "26.1", "26.1.1", "26.1.2", "26.2"};
         versionField.setValue(versions[r.nextInt(versions.length)]);
 
         playersIdx = r.nextInt(PLAYERS_LABELS.length);

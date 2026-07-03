@@ -21,7 +21,7 @@ public class MCScannerClient implements ClientModInitializer {
             if (screen instanceof JoinMultiplayerScreen) {
                 Button scannerBtn = Button.builder(
                         Component.literal("\u00A7dMC Scanner"),
-                        btn -> client.setScreen(new ScannerScreen())
+                        btn -> client.setScreenAndShow(new ScannerScreen())
                 ).bounds(width / 2 + 158, height - 28, 80, 20).build();
                 Screens.getWidgets(screen).add(scannerBtn);
             }

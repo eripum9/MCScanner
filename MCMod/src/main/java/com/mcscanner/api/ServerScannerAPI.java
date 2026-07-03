@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 
 public class ServerScannerAPI {
 
-    private static final String BASE_URL = "https://api.cornbread2100.com/v1";
+    private static final String BASE_URL = "https://api.cornbread2100.com/v2";
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -56,6 +56,8 @@ public class ServerScannerAPI {
 
     public static class PlayerHistory {
         public String name;
+        public String id;
+        public long lastSession;
     }
 
     public static class PlayerHistoryResult {
@@ -121,7 +123,7 @@ public class ServerScannerAPI {
     // ── Player history ───────────────────────────────────────────
 
     public static CompletableFuture<PlayerHistoryResult> getPlayerHistory(long ip, int port) {
-        String url = BASE_URL + "/playerHistory?ip=" + ip + "&port=" + port;
+        String url = BASE_URL + "/servers?limit=1&skip=0&includePlayers=true&ip=" + ip + "&port=" + port;
         return get(url).thenApply(body -> {
             JsonElement root = JsonParser.parseString(body);
             List<PlayerHistory> players = new ArrayList<>();
@@ -130,9 +132,16 @@ public class ServerScannerAPI {
             if (root.isJsonObject()) {
                 JsonObject obj = root.getAsJsonObject();
                 credits = obj.has("credits") ? obj.get("credits").getAsInt() : 0;
-                JsonArray arr = obj.has("data") ? obj.getAsJsonArray("data") : null;
-                if (arr != null) {
-                    for (JsonElement e : arr) {
+                JsonArray servers = obj.has("data") ? obj.getAsJsonArray("data") : null;
+                JsonArray playerHistory = null;
+                if (servers != null && !servers.isEmpty() && servers.get(0).isJsonObject()) {
+                    JsonObject server = servers.get(0).getAsJsonObject();
+                    if (server.has("playerHistory") && server.get("playerHistory").isJsonArray()) {
+                        playerHistory = server.getAsJsonArray("playerHistory");
+                    }
+                }
+                if (playerHistory != null) {
+                    for (JsonElement e : playerHistory) {
                         try {
                             players.add(GSON.fromJson(e, PlayerHistory.class));
                         } catch (Exception ex) {

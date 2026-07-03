@@ -229,7 +229,14 @@
     <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
       <input list="versions" id="version" placeholder="Version" class="p-2.5">
       <datalist id="versions">
-        <option value="26.2"><option value="1.21.11"><option value="1.20.1"><option value="1.16.5"><option value="1.16.1"><option value="1.12.2"><option value="1.8.9"><option value="1.8">
+        <option value="26.2"></option>
+        <option value="1.21.11"></option>
+        <option value="1.20.1"></option>
+        <option value="1.16.5"></option>
+        <option value="1.16.1"></option>
+        <option value="1.12.2"></option>
+        <option value="1.8.9"></option>
+        <option value="1.8"></option>
       </datalist>
       <input list="countries" id="country" placeholder="Country" class="p-2.5">
       <datalist id="countries">
@@ -299,31 +306,91 @@
 <script>
 
 const countryList = document.getElementById('countries');
-const url = 'https://raw.githubusercontent.com/kgurchiek/Minecraft-Server-Scanner-Discord-Bot/main/countryCodes.json';
+const countriesUrl = 'https://raw.githubusercontent.com/kgurchiek/Minecraft-Server-Scanner-Discord-Bot/main/countryCodes.json';
+let countryData = [];
+let countryDataPromise = null;
+let creditCounterIntervalId = null;
 
-async function populateCountries() {
-  try {
-    const response = await fetch(url);
-    const data = await response.json();
-    data.forEach(item => {
-      const option = document.createElement('option');
-      option.value = item.code; 
-      option.textContent = item.name; 
-      
-      countryList.appendChild(option);
-    });
-  } catch (error) {
-    console.error('fuck you ', error);
-  }
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
-populateCountries();
+
+function getSafeFlagCode(value) {
+  return typeof value === 'string' && /^[a-z]{2}$/i.test(value) ? value.toLowerCase() : 'xx';
+}
+
+function animateCredits(credits) {
+  const creditCount = document.getElementById('credit-count');
+  if (!creditCount) return;
+
+  let current = parseInt(creditCount.textContent.replace(/\D/g, ''), 10) || 0;
+  const parsedTarget = Number(credits);
+  const target = Number.isFinite(parsedTarget) ? parsedTarget : current;
+
+  if (creditCounterIntervalId !== null) {
+    clearInterval(creditCounterIntervalId);
+    creditCounterIntervalId = null;
+  }
+
+  if (target === current) {
+    creditCount.textContent = Math.round(current).toLocaleString();
+    return;
+  }
+
+  creditCounterIntervalId = setInterval(() => {
+    const step = (target - current) / 3;
+    current += step;
+
+    if (Math.abs(target - current) < 1) {
+      current = target;
+      clearInterval(creditCounterIntervalId);
+      creditCounterIntervalId = null;
+    }
+
+    creditCount.textContent = Math.round(current).toLocaleString();
+  }, 30);
+}
 
 async function loadCountries() {
-  const response = await fetch(url);
-  countryData = await response.json();
+  if (countryDataPromise) {
+    return countryDataPromise;
+  }
+
+  countryDataPromise = (async () => {
+    const response = await fetch(countriesUrl);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    countryData = Array.isArray(data) ? data : [];
+    return countryData;
+  })().catch(error => {
+    countryData = [];
+    console.error('Failed to load country list', error);
+    return countryData;
+  });
+
+  return countryDataPromise;
 }
 
-loadCountries();
+async function populateCountries() {
+  const countries = await loadCountries();
+  countryList.replaceChildren();
+
+  countries.forEach(item => {
+    const option = document.createElement('option');
+    option.value = item.code;
+    option.textContent = item.name;
+    countryList.appendChild(option);
+  });
+}
+populateCountries();
 
 let currentPage = 1;
 let lastServers = [];
@@ -354,12 +421,14 @@ function timeAgo(unixTimestamp) {
 }
 
 async function fetchServers() {
+  await loadCountries();
+
   const version = document.getElementById('version').value;
-  
   const country = document.getElementById('country').value;
-  const countryMatch = countryData.find(c => c.name === country);
+  const normalizedCountry = country.trim().toLowerCase();
+  const countryMatch = countryData.find(c => c.name.toLowerCase() === normalizedCountry || c.code.toLowerCase() === normalizedCountry);
   const countryCode = countryMatch ? countryMatch.code : country;
-  
+
   const hasPlayersValue = document.getElementById('hasPlayers').value;
   const hasWhitelistValue = document.getElementById('hasWhitelist').value;
   const crackedValue = document.getElementById('cracked').value;
@@ -373,17 +442,24 @@ async function fetchServers() {
   currentPage = page;
   const skip = limit * (page - 1);
 
-  let url = `https://api.cornbread2100.com/v2/servers?limit=${limit}&skip=${skip}&sort=lastSeen&descending=true`;
+  let apiUrl = `https://api.cornbread2100.com/v2/servers?limit=${limit}&skip=${skip}&sort=lastSeen&descending=true`;
 
-  if (version) url += `&version=${encodeURIComponent(version)}`;
-  if (country) url += `&country=${encodeURIComponent(countryCode)}`;
-  if (hasPlayersValue === 'true') url += `&minPlayers=1`;
-  if (hasWhitelistValue !== 'any') url += `&whitelisted=${hasWhitelistValue}`;
-  if (serverfullValue !== 'any') url += `&full=${serverfullValue}`;
-  if (crackedValue !== 'any') url += `&cracked=${crackedValue}`;
-  if (hasSampleValue !== 'any') url += `&hasPlayerSample=${hasSampleValue}`;
+  if (version) apiUrl += `&version=${encodeURIComponent(version)}`;
+  if (country) apiUrl += `&country=${encodeURIComponent(countryCode)}`;
+  if (hasPlayersValue === 'true') apiUrl += `&minPlayers=1`;
+  if (hasWhitelistValue !== 'any') apiUrl += `&whitelisted=${hasWhitelistValue}`;
+  if (serverfullValue !== 'any') apiUrl += `&full=${serverfullValue}`;
+  if (crackedValue !== 'any') apiUrl += `&cracked=${crackedValue}`;
+  if (hasSampleValue !== 'any') apiUrl += `&hasPlayerSample=${hasSampleValue}`;
 
-  document.getElementById('apiBox').innerHTML = `<a href="${url}" target="_blank" class="text-zinc-500 hover:text-violet-400 transition-colors text-[11px] font-mono">API &nearr;</a>`;
+  const apiBox = document.getElementById('apiBox');
+  const apiLink = document.createElement('a');
+  apiLink.href = apiUrl;
+  apiLink.target = '_blank';
+  apiLink.rel = 'noopener noreferrer';
+  apiLink.className = 'text-zinc-500 hover:text-violet-400 transition-colors text-[11px] font-mono';
+  apiLink.textContent = 'API ↗';
+  apiBox.replaceChildren(apiLink);
 
   const container = document.getElementById('results');
   container.innerHTML = `
@@ -396,28 +472,15 @@ async function fetchServers() {
       </td>
     </tr>`;
   try {
-    const res = await fetch(url);
+    const res = await fetch(apiUrl);
     const data = await res.json();
-    let current = parseInt(document.getElementById('creditBox').innerText.replace(/\D/g, '')) || 0;
-	const target = data.credits;
-
-	const counter = setInterval(() => {
-	  // the step division is the speed i use 3 cause it doesnt take a year but u can change it if u want
-	  const step = (target - current) / 3; 
-	  current += step;
-
-	  if (Math.abs(target - current) < 1) {
-		current = target;
-		clearInterval(counter);
-	  }
-
-	  document.getElementById('creditBox').innerHTML = `Credits: <span class="font-bold">${Math.round(current).toLocaleString()}</span>`;
-	}, 30);
+    animateCredits(data?.credits);
     
     const servers = Array.isArray(data) ? data : (data.servers || data.data || data.results || []);
     lastServers = servers;
     displayResults(servers);
   } catch (err) {
+    console.error('Failed to fetch servers', err);
     container.innerHTML = `<tr><td colspan="9" class="px-5 py-10 text-center text-red-400 text-sm">Connection failed. Try again.</td></tr>`;
   }
 }
@@ -438,6 +501,13 @@ function displayResults(servers) {
   servers.forEach((server, index) => {
     const row = document.createElement('tr');
     const online = server.players?.online || 0;
+    const portValue = Number.parseInt(server.port, 10);
+    const portDisplay = portValue === 25565 ? '<span class="text-zinc-700">25565</span>' : escapeHtml(server.port ?? 'N/A');
+    const versionName = escapeHtml(server.version?.name || 'N/A');
+    const flagCode = getSafeFlagCode(server.geo?.country);
+    const countryName = server.geo?.country ? escapeHtml(server.geo.country) : '<span class="text-zinc-700">&mdash;</span>';
+    const organization = server.org ? escapeHtml(server.org) : '<span class="text-zinc-700">&mdash;</span>';
+    const organizationTitle = escapeHtml(server.org || '');
     
     row.className = `cursor-pointer enter-up ${online > 0 ? 'online-row' : ''}`;
     row.style.opacity = '0';
@@ -448,11 +518,11 @@ function displayResults(servers) {
 
     row.innerHTML = `
       <td class="px-5 py-3.5 font-mono text-violet-400 font-medium text-[13px]">${ip}</td>
-      <td class="px-5 py-3.5 text-zinc-500 font-mono text-[13px]">${server.port === 25565 ? '<span class="text-zinc-700">25565</span>' : server.port}</td>
-      <td class="px-5 py-3.5"><span class="pill pill-version">${server.version?.name || 'N/A'}</span></td>
+      <td class="px-5 py-3.5 text-zinc-500 font-mono text-[13px]">${portDisplay}</td>
+      <td class="px-5 py-3.5"><span class="pill pill-version">${versionName}</span></td>
       <td class="px-5 py-3.5 font-mono text-[13px] ${online > 0 ? 'text-emerald-400 font-semibold' : 'text-zinc-700'}">${online} <span class="text-zinc-600 font-normal">/ ${server.players?.max || 0}</span></td>
-      <td class="px-5 py-3.5 text-zinc-400 flex items-center gap-2"><img src="https://flagcdn.com/16x12/${(server.geo?.country || 'xx').toLowerCase()}.png" class="rounded-sm opacity-70" onerror="this.style.display='none'"> ${server.geo?.country || '<span class="text-zinc-700">&mdash;</span>'}</td>
-      <td class="px-5 py-3.5 text-zinc-500 truncate max-w-[140px] text-[13px]" title="${server.org || ''}">${server.org || '<span class="text-zinc-700">&mdash;</span>'}</td>
+      <td class="px-5 py-3.5 text-zinc-400 flex items-center gap-2"><img src="https://flagcdn.com/16x12/${flagCode}.png" class="rounded-sm opacity-70" onerror="this.style.display='none'"> ${countryName}</td>
+      <td class="px-5 py-3.5 text-zinc-500 truncate max-w-[140px] text-[13px]" title="${organizationTitle}">${organization}</td>
       <td class="px-5 py-3.5">${tick(server.cracked)}</td>
       <td class="px-5 py-3.5">${tick(server.whitelisted)}</td>
       <td class="px-5 py-3.5 text-[11px] font-mono text-zinc-600">${timeAgo(unix)}</td>
@@ -476,7 +546,9 @@ async function showDetails(server) {
   const unix = server.lastSeen;
   const date = new Date(unix * 1000);
   const content = document.getElementById('detailContent');
-  
+  const serverPortValue = server.port == null ? '' : String(server.port);
+  const parsedPort = Number.parseInt(serverPortValue, 10);
+  const hasCustomPort = Number.isFinite(parsedPort) && parsedPort !== 25565;
 
   content.innerHTML = `
     <div class="flex justify-center items-center py-16">
@@ -484,33 +556,34 @@ async function showDetails(server) {
     </div>`;
 
   try {
-    const url = `https://api.cornbread2100.com/v2/servers?limit=1&skip=0&includePlayers=true&ip=${server.ip}&port=${server.port}`;
-    const res = await fetch(url);
+    const detailsUrl = `https://api.cornbread2100.com/v2/servers?limit=1&skip=0&includePlayers=true&ip=${encodeURIComponent(server.ip)}&port=${encodeURIComponent(serverPortValue)}`;
+    const res = await fetch(detailsUrl);
     const data = await res.json();
     const serverWithPlayers = (data.data || [])[0] || {};
-    const players = serverWithPlayers.playerHistory || [];
-	
-	let current = parseInt(document.getElementById('creditBox').innerText.replace(/\D/g, '')) || 0;
-	const target = data.credits;
-	const counter = setInterval(() => {
-	  const step = (target - current) / 3; 
-	  current += step;
+    const players = Array.isArray(serverWithPlayers.playerHistory) ? serverWithPlayers.playerHistory : [];
+    const safeVersionName = escapeHtml(server.version?.name || 'N/A');
+    const safeOrg = escapeHtml(server.org || 'N/A');
+    const safeCountryName = escapeHtml(server.geo?.country || 'N/A');
+    const safeFlagCode = getSafeFlagCode(server.geo?.country);
+    const safeMotd = server.description ? escapeHtml(server.description) : '<span class="text-zinc-600 italic">None</span>';
+    const playersHtml = players.length
+      ? `<div class="space-y-1">${players.map(player => {
+          const playerName = player?.name ? String(player.name) : 'Unknown';
+          return `
+                  <div class="hover:bg-zinc-800/60 transition-colors px-2.5 py-2 rounded-lg text-sm font-mono text-zinc-400 flex items-center gap-2.5">
+                    <img src="https://minotar.net/helm/${encodeURIComponent(playerName)}/18.png" class="w-[18px] h-[18px] rounded-sm" onerror="this.style.display='none'">
+                    ${escapeHtml(playerName)}
+                  </div>`;
+        }).join('')}</div>`
+      : '<div class="flex h-full items-center justify-center text-zinc-600 text-xs">No player history</div>';
 
-	  if (Math.abs(target - current) < 1) {
-		current = target;
-		clearInterval(counter);
-	  }
-
-	  document.getElementById('creditBox').innerHTML = `Credits: <span class="font-bold">${Math.round(current).toLocaleString()}</span>`;
-	}, 30);
-	
-	
+    animateCredits(data?.credits);
 
     content.innerHTML = `
       <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-7 pb-6 border-b border-zinc-800/60">
         <div>
           <h2 class="text-2xl md:text-3xl font-extrabold font-mono text-zinc-100 tracking-tight">
-              ${ipStr}${server.port == 25565 ? '' : `<span class="text-violet-400">:${server.port}</span>`}
+              ${ipStr}${hasCustomPort ? `<span class="text-violet-400">:${parsedPort}</span>` : ''}
           </h2>
           <div class="text-sm text-zinc-500 mt-1.5 flex items-center gap-2">
             <span class="w-1.5 h-1.5 rounded-full ${server.players?.online > 0 ? 'bg-emerald-500' : 'bg-zinc-600'}"></span>
@@ -519,16 +592,16 @@ async function showDetails(server) {
         </div>
 
         <div class="flex gap-2">
-          <button class="btn-secondary px-3.5 py-2 text-sm flex items-center gap-2" onclick="navigator.clipboard.writeText('${ipStr}')">
+          <button id="copyIpButton" class="btn-secondary px-3.5 py-2 text-sm flex items-center gap-2">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
               Copy IP
           </button>
-          ${server.port == 25565 ? '' : `
-          <button class="btn-secondary px-3.5 py-2 text-sm flex items-center gap-2" onclick="navigator.clipboard.writeText('${ipStr}:${server.port}')">
+          ${hasCustomPort ? `
+          <button id="copyIpPortButton" class="btn-secondary px-3.5 py-2 text-sm flex items-center gap-2">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
               Copy IP:Port
           </button>
-          `}
+          ` : ''}
         </div>
       </div>
 
@@ -538,9 +611,9 @@ async function showDetails(server) {
           <div class="card-inset p-5">
             <h3 class="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase mb-4">Server Info</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Version</span> <span class="pill pill-version font-mono">${server.version?.name || 'N/A'}</span></div>
-              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Provider</span> <span class="text-zinc-300 truncate max-w-[180px] text-right">${server.org || 'N/A'}</span></div>
-              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Country</span> <span class="flex items-center gap-2 text-zinc-300">${server.geo?.country || 'N/A'} <img src="https://flagcdn.com/16x12/${(server.geo?.country || 'xx').toLowerCase()}.png" class="rounded-sm" onerror="this.style.display='none'"></span></div>
+              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Version</span> <span class="pill pill-version font-mono">${safeVersionName}</span></div>
+              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Provider</span> <span class="text-zinc-300 truncate max-w-[180px] text-right">${safeOrg}</span></div>
+              <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Country</span> <span class="flex items-center gap-2 text-zinc-300">${safeCountryName} <img src="https://flagcdn.com/16x12/${safeFlagCode}.png" class="rounded-sm" onerror="this.style.display='none'"></span></div>
               <div class="flex justify-between py-2 border-b border-zinc-800/60"><span class="text-zinc-500">Auth</span> <span>${server.cracked ? '<span class="text-red-400 font-medium">Cracked</span>' : '<span class="text-emerald-400">Premium</span>'}</span></div>
               <div class="flex justify-between py-2"><span class="text-zinc-500">Whitelist</span> <span>${server.whitelisted ? '<span class="text-amber-400 font-medium">Enabled</span>' : '<span class="text-zinc-400">Off</span>'}</span></div>
             </div>
@@ -548,7 +621,7 @@ async function showDetails(server) {
 
           <div>
             <h3 class="text-[11px] font-semibold tracking-wide text-zinc-500 uppercase mb-2">MOTD</h3>
-            <div class="card-inset p-4 font-mono text-sm text-zinc-400 break-words whitespace-pre-wrap overflow-x-auto">${server.description || '<span class="text-zinc-600 italic">None</span>'}</div>
+            <div class="card-inset p-4 font-mono text-sm text-zinc-400 break-words whitespace-pre-wrap overflow-x-auto">${safeMotd}</div>
           </div>
         </div>
 
@@ -562,20 +635,23 @@ async function showDetails(server) {
             </div>
             
             <div class="card-inset p-2.5 flex-grow max-h-[340px] overflow-y-auto">
-              ${players.length ? 
-                `<div class="space-y-1">` + players.map(p => `
-                  <div class="hover:bg-zinc-800/60 transition-colors px-2.5 py-2 rounded-lg text-sm font-mono text-zinc-400 flex items-center gap-2.5">
-                    <img src="https://minotar.net/helm/${p.name}/18.png" class="w-[18px] h-[18px] rounded-sm" onerror="this.style.display='none'">
-                    ${p.name}
-                  </div>`).join('') + `</div>` 
-                : '<div class="flex h-full items-center justify-center text-zinc-600 text-xs">No player history</div>'}
+              ${playersHtml}
             </div>
           </div>
         </div>
 
       </div>
     `;
+
+    content.querySelector('#copyIpButton')?.addEventListener('click', () => {
+      navigator.clipboard.writeText(ipStr);
+    });
+
+    content.querySelector('#copyIpPortButton')?.addEventListener('click', () => {
+      navigator.clipboard.writeText(`${ipStr}:${parsedPort}`);
+    });
   } catch (err) {
+    console.error('Failed to load server details', err);
     content.innerHTML = `<div class="text-red-400 text-sm text-center py-8">Failed to load server details.</div>`;
   }
 }
